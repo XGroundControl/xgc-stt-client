@@ -1,0 +1,24 @@
+[project]
+name = "xgc-stt-client"
+version = "0.2.1"
+description = "Linux speech-to-text tray client"
+readme = "README.md"
+requires-python = ">=3.8,<3.13"
+license = { text = "MIT" }
+
+[project.scripts]
+xgc-stt-client = "xgc2_stt.desktop_cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/xgc2_stt/desktop.py" = ["E402"]

@@ -1,0 +1,51 @@
+apt:
+  depends:
+  - wl-clipboard
+  - xclip
+  - xdotool
+  distribution: focal,jammy,noble
+  install:
+  - xgc-stt-client
+  package_architectures:
+    xgc-stt-client:
+    - amd64
+    - arm64
+  package_distributions:
+    xgc-stt-client:
+    - focal
+    - jammy
+    - noble
+  packages:
+  - xgc-stt-client
+groups:
+- desktop
+- audio
+id: xgc-stt-client
+kind: desktop-deb
+name: STT Desktop Client
+ownership:
+  paths:
+  - /usr/bin/xgc-stt-client
+  - /usr/lib/python3/dist-packages/xgc2_stt
+  - /usr/share/applications/xgc-stt-client.desktop
+  - /usr/share/metainfo/io.xgc2.stt-client.metainfo.xml
+release:
+  apt_versions:
+    focal: 0.2.1-6~focal
+    jammy: 0.2.1-6~jammy
+    noble: 0.2.1-6~noble
+  ci_workflow: client-deb-ci.yml
+  ref: main
+  repository: XGroundControl/xgc-stt-client
+  workflow: client-deb.yml
+schema: xgc2.product.v1
+summary: Linux tray client for a streaming speech-to-text service.
+usage:
+  install: |
+    sudo apt update
+    sudo apt install xgc-stt-client
+  notes: Enter your service address and API key in Settings. Autostart is optional.
+  smoke_test: |
+    dpkg-query -W xgc-stt-client
+    xgc-stt-client --version
+version: 0.2.1-6
