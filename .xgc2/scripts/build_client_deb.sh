@@ -18,9 +18,7 @@ for command_name in dpkg-deb python3; do
 done
 
 case "${distribution}" in
-  focal) ubuntu_release="20.04" ;;
-  jammy) ubuntu_release="22.04" ;;
-  noble) ubuntu_release="24.04" ;;
+  focal|jammy|noble) ;;
   *)
     echo "Supported distributions: focal, jammy, noble." >&2
     exit 2
@@ -120,7 +118,7 @@ chmod 0644 "${pkg_root}/DEBIAN/control"
 
 find "${pkg_root}" -exec touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" {} +
 
-deb="${output_dir}/${package_name}_${package_version}_${architecture}.ubuntu-${ubuntu_release}.deb"
+deb="${output_dir}/${package_name}_${package_version}_${architecture}.deb"
 dpkg-deb --root-owner-group --build "${pkg_root}" "${deb}" >/dev/null
 "${script_dir}/check_client_privacy.sh" deb "${deb}"
 echo "${deb}"

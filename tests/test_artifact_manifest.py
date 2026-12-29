@@ -20,7 +20,7 @@ def deb_metadata(path: Path) -> dict[str, object]:
     return {
         "file": path.name,
         "package": "xgc-stt-client",
-        "version": "0.2.1-6~jammy",
+        "version": "0.2.1-7~jammy",
         "architecture": "amd64",
         "sha256": "a" * 64,
         "size": path.stat().st_size,
@@ -30,8 +30,8 @@ def deb_metadata(path: Path) -> dict[str, object]:
 def arguments(root: Path) -> SimpleNamespace:
     return SimpleNamespace(
         product="xgc-stt-client",
-        product_version="0.2.1-6",
-        deb_version="0.2.1-6~jammy",
+        product_version="0.2.1-7",
+        deb_version="0.2.1-7~jammy",
         distribution="jammy",
         architecture="amd64",
         source_sha="b" * 40,
@@ -61,8 +61,8 @@ def test_v1_manifest_has_exact_fields_and_debian_version(tmp_path: Path, monkeyp
     assert set(manifest) == manifest_tool.BUILD_FIELDS
     assert set(manifest["ci"]) == manifest_tool.CI_FIELDS
     assert set(manifest["debs"][0]) == manifest_tool.DEB_FIELDS
-    assert manifest["version"] == "0.2.1-6"
-    assert manifest["debs"][0]["version"] == "0.2.1-6~jammy"
+    assert manifest["version"] == "0.2.1-7"
+    assert manifest["debs"][0]["version"] == "0.2.1-7~jammy"
     created_at = datetime.fromisoformat(manifest["created_at"].replace("Z", "+00:00"))
     assert manifest["created_at"].endswith("Z")
     assert created_at.tzinfo == UTC
@@ -95,8 +95,8 @@ def test_generator_rejects_deb_version_outside_distribution_scope(
     monkeypatch.setattr(manifest_tool, "deb_entry", deb_metadata)
 
     args = arguments(tmp_path)
-    args.deb_version = "0.2.1-6~focal"
-    with pytest.raises(ValueError, match="Debian version must be '0.2.1-6~jammy'"):
+    args.deb_version = "0.2.1-7~focal"
+    with pytest.raises(ValueError, match="Debian version must be '0.2.1-7~jammy'"):
         manifest_tool.build(args)
 
 

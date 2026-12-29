@@ -31,9 +31,9 @@ ownership:
   - /usr/share/metainfo/io.xgc2.stt-client.metainfo.xml
 release:
   apt_versions:
-    focal: 0.2.1-6~focal
-    jammy: 0.2.1-6~jammy
-    noble: 0.2.1-6~noble
+    focal: 0.2.1-7~focal
+    jammy: 0.2.1-7~jammy
+    noble: 0.2.1-7~noble
   ci_workflow: client-deb-ci.yml
   ref: main
   repository: XGroundControl/xgc-stt-client
@@ -48,4 +48,4 @@ usage:
   smoke_test: |
     dpkg-query -W xgc-stt-client
     xgc-stt-client --version
-version: 0.2.1-6
+version: 0.2.1-7

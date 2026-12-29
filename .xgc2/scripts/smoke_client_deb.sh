@@ -7,6 +7,11 @@ package=xgc-stt-client
 architecture="$(dpkg-deb -f "${deb}" Architecture)"
 [[ "${architecture}" == amd64 || "${architecture}" == arm64 ]]
 [[ -z "${TARGET_ARCH:-}" || "${architecture}" == "${TARGET_ARCH}" ]]
+version="$(dpkg-deb -f "${deb}" Version)"
+[[ "$(basename -- "$deb")" == "${package}_${version}_${architecture}.deb" ]] || {
+  echo "Client package filename differs from its Debian controls." >&2
+  exit 1
+}
 contents="$(mktemp)"
 extract_root="$(mktemp -d)"
 smoke_home="$(mktemp -d)"
