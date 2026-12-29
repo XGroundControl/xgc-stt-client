@@ -1,0 +1,195 @@
+name: Desktop client Deb release
+# Dependencies come from xgc2-images. Do not apt-get / pip / uv sync / npm ci.
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_version:
+        description: Expected .xgc2/product.yml version
+        required: true
+        type: string
+      expected_source_sha:
+        description: Expected source commit SHA
+        required: true
+        type: string
+      prepare_action:
+        description: Release-train action
+        required: false
+        default: release
+        type: choice
+        options: [release, compatibility-verify]
+      apt_overlay_url:
+        description: Optional official APT base URL
+        required: false
+        default: ""
+        type: string
+      dependency_set_digest:
+        description: SHA256 of the resolved release-train dependency set
+        required: false
+        default: ""
+        type: string
+permissions:
+  contents: read
+
+env:
+  XGC2_APT_OVERLAY_URL: ${{ inputs.apt_overlay_url }}
+  XGC2_DEPENDENCY_SET_DIGEST: ${{ inputs.dependency_set_digest }}
+
+jobs:
+  release-guard:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      source_sha: ${{ steps.identity.outputs.source_sha }}
+      publish: ${{ steps.identity.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate release contract
+        id: identity
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          EXPECTED_SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          PREPARE_ACTION: ${{ inputs.prepare_action || 'release' }}
+        run: |
+          set -euo pipefail
+          version="$(awk -F': *' '/^version:/ {print $2; exit}' .xgc2/product.yml)"
+          source_sha="$(git rev-parse HEAD)"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$source_sha" == "$EXPECTED_SOURCE_SHA" ]]
+            [[ "$version" == "$EXPECTED_VERSION" ]]
+            case "$PREPARE_ACTION" in release|compatibility-verify) ;; *) exit 1 ;; esac
+          fi
+          if [[ -n "${XGC2_DEPENDENCY_SET_DIGEST}" && ! "$XGC2_DEPENDENCY_SET_DIGEST" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "dependency_set_digest must be empty or 64 lowercase hex characters" >&2
+            exit 1
+          fi
+          if [[ -n "${XGC2_APT_OVERLAY_URL}" && -z "$XGC2_DEPENDENCY_SET_DIGEST" ]]; then
+            echo "apt_overlay_url requires dependency_set_digest" >&2
+            exit 1
+          fi
+          case "$XGC2_APT_OVERLAY_URL" in
+            ""|https://apt.xgroundcontrol.com|https://apt.xgroundcontrol.com/) ;;
+            *) echo "Unexpected APT source." >&2; exit 1 ;;
+          esac
+          ./.xgc2/scripts/check_client_package.sh
+          {
+            echo "version=${version}"
+            echo "source_sha=${source_sha}"
+            if [[ "$PREPARE_ACTION" == release ]]; then
+              echo "publish=true"
+            else
+              echo "publish=false"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+  source-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-dev@sha256:7c7b80dd058e419c8e3209ce45069d2f4ed27287a8c76d1bde82753d8a3129eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run desktop source tests
+        run: |
+          export PATH="/usr/local/bin:/usr/local/go/bin:/usr/local/cargo/bin:${PATH}"
+          export PYTHONPATH="${GITHUB_WORKSPACE}/src${PYTHONPATH:+:${PYTHONPATH}}"
+          ruff check src tests
+          pytest
+          ./.xgc2/scripts/check_client_package.sh
+
+  build-and-smoke:
+    needs: [release-guard, source-tests]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            distribution: focal
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-focal@sha256:15a318e6ec28394792ca70c5019833c62da4b5f24156c01bec04de331ba99cc1
+          - architecture: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            distribution: jammy
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-jammy-dev@sha256:e55e8ec7adf1429e8c7bff8c5ea3ed27e24870b8d72acf01bde76628547b74d6
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-jammy@sha256:01ab2976ab608a03c1f2e9cc0e67d074fa0050a857759f29dc4091ffb6ecadf0
+          - architecture: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            distribution: noble
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-noble-dev@sha256:c6d65f38a18bf53c3c8826e3bb852775cc7e14d437ec20ec59f4064f83f49f0e
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-dev@sha256:7c7b80dd058e419c8e3209ce45069d2f4ed27287a8c76d1bde82753d8a3129eb
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            distribution: focal
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-focal@sha256:15a318e6ec28394792ca70c5019833c62da4b5f24156c01bec04de331ba99cc1
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            distribution: jammy
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-jammy-dev@sha256:e55e8ec7adf1429e8c7bff8c5ea3ed27e24870b8d72acf01bde76628547b74d6
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-jammy@sha256:01ab2976ab608a03c1f2e9cc0e67d074fa0050a857759f29dc4091ffb6ecadf0
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            distribution: noble
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-noble-dev@sha256:c6d65f38a18bf53c3c8826e3bb852775cc7e14d437ec20ec59f4064f83f49f0e
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-dev@sha256:7c7b80dd058e419c8e3209ce45069d2f4ed27287a8c76d1bde82753d8a3129eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build ${{ matrix.distribution }} Deb
+        env:
+          XGC2_CLIENT_BUILD_IMAGE: ${{ matrix.build_image }}
+        run: |
+          ./.xgc2/scripts/build_client_deb_in_docker.sh \
+            --distribution "${{ matrix.distribution }}" \
+            --architecture "${{ matrix.architecture }}" \
+            --output-dir "$GITHUB_WORKSPACE/debs"
+      - name: Smoke-test installed package on ${{ matrix.distribution }}
+        run: |
+          docker run --rm --network none --platform "${{ matrix.platform }}" \
+            -e TARGET_ARCH="${{ matrix.architecture }}" \
+            -v "$GITHUB_WORKSPACE:/work:ro" -w /work ${{ matrix.smoke_image }} bash -lc '
+              set -euo pipefail
+              dpkg -i ./debs/xgc-stt-client_*.deb
+              ./.xgc2/scripts/smoke_client_deb.sh ./debs/xgc-stt-client_*.deb
+            '
+      - name: Create release-train build manifest
+        run: |
+          install -d .ci/build-manifests
+          version="${{ needs.release-guard.outputs.version }}"
+          deb_version="${version}~${{ matrix.distribution }}"
+          python3 .xgc2/scripts/xgc2_artifact_manifest.py build \
+            --deb-dir debs \
+            --output-dir .ci/build-manifests \
+            --product xgc-stt-client \
+            --product-version "$version" \
+            --deb-version "$deb_version" \
+            --distribution "${{ matrix.distribution }}" \
+            --architecture "${{ matrix.architecture }}" \
+            --source-sha "${{ needs.release-guard.outputs.source_sha }}" \
+            --ci-run-id "$GITHUB_RUN_ID" \
+            --ci-workflow "$GITHUB_WORKFLOW" \
+            --ci-workflow-ref "$GITHUB_WORKFLOW_REF"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ needs.release-guard.outputs.publish == 'true' }}
+        with:
+          name: xgc-stt-client-${{ matrix.distribution }}-${{ matrix.architecture }}-release-input
+          path: |
+            debs/*.deb
+            .ci/build-manifests/*.json
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: true

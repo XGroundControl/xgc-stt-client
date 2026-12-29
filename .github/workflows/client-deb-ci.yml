@@ -1,0 +1,125 @@
+name: Desktop client Deb CI
+# Dependencies come from xgc2-images. Do not apt-get / pip / uv sync / npm ci.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stt-client-deb-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-dev@sha256:7c7b80dd058e419c8e3209ce45069d2f4ed27287a8c76d1bde82753d8a3129eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run mandatory source and package gates
+        run: |
+          export PATH="/usr/local/bin:/usr/local/go/bin:/usr/local/cargo/bin:${PATH}"
+          export PYTHONPATH="${GITHUB_WORKSPACE}/src${PYTHONPATH:+:${PYTHONPATH}}"
+          ruff check src tests
+          pytest
+          ./.xgc2/scripts/check_client_package.sh
+
+  build-and-smoke:
+    needs: source-tests
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            distribution: focal
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-focal@sha256:15a318e6ec28394792ca70c5019833c62da4b5f24156c01bec04de331ba99cc1
+          - architecture: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            distribution: jammy
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-jammy-dev@sha256:e55e8ec7adf1429e8c7bff8c5ea3ed27e24870b8d72acf01bde76628547b74d6
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-jammy@sha256:01ab2976ab608a03c1f2e9cc0e67d074fa0050a857759f29dc4091ffb6ecadf0
+          - architecture: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            distribution: noble
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-noble-dev@sha256:c6d65f38a18bf53c3c8826e3bb852775cc7e14d437ec20ec59f4064f83f49f0e
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-dev@sha256:7c7b80dd058e419c8e3209ce45069d2f4ed27287a8c76d1bde82753d8a3129eb
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            distribution: focal
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-focal@sha256:15a318e6ec28394792ca70c5019833c62da4b5f24156c01bec04de331ba99cc1
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            distribution: jammy
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-jammy-dev@sha256:e55e8ec7adf1429e8c7bff8c5ea3ed27e24870b8d72acf01bde76628547b74d6
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-client-jammy@sha256:01ab2976ab608a03c1f2e9cc0e67d074fa0050a857759f29dc4091ffb6ecadf0
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            distribution: noble
+            build_image: ghcr.io/xgc-team/xgc2-images/xgc2-build-noble-dev@sha256:c6d65f38a18bf53c3c8826e3bb852775cc7e14d437ec20ec59f4064f83f49f0e
+            smoke_image: ghcr.io/xgc-team/xgc2-images/xgc2-stt-dev@sha256:7c7b80dd058e419c8e3209ce45069d2f4ed27287a8c76d1bde82753d8a3129eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build ${{ matrix.distribution }} Deb
+        env:
+          XGC2_CLIENT_BUILD_IMAGE: ${{ matrix.build_image }}
+        run: |
+          ./.xgc2/scripts/build_client_deb_in_docker.sh \
+            --distribution "${{ matrix.distribution }}" \
+            --architecture "${{ matrix.architecture }}" \
+            --output-dir "$GITHUB_WORKSPACE/debs"
+      - name: Smoke-test installed package on ${{ matrix.distribution }}
+        run: |
+          docker run --rm --network none --platform "${{ matrix.platform }}" \
+            -e TARGET_ARCH="${{ matrix.architecture }}" \
+            -v "$GITHUB_WORKSPACE:/work:ro" -w /work ${{ matrix.smoke_image }} bash -lc '
+              set -euo pipefail
+              dpkg -i ./debs/xgc-stt-client_*.deb
+              ./.xgc2/scripts/smoke_client_deb.sh ./debs/xgc-stt-client_*.deb
+            '
+      - name: Create trusted build manifest
+        run: |
+          install -d .ci/build-manifests
+          version="$(awk -F': *' '/^version:/ {print $2; exit}' .xgc2/product.yml)"
+          deb_version="${version}~${{ matrix.distribution }}"
+          python3 .xgc2/scripts/xgc2_artifact_manifest.py build \
+            --deb-dir debs \
+            --output-dir .ci/build-manifests \
+            --product xgc-stt-client \
+            --product-version "$version" \
+            --deb-version "$deb_version" \
+            --distribution "${{ matrix.distribution }}" \
+            --architecture "${{ matrix.architecture }}" \
+            --source-sha "$GITHUB_SHA" \
+            --ci-run-id "$GITHUB_RUN_ID" \
+            --ci-workflow "$GITHUB_WORKFLOW" \
+            --ci-workflow-ref "$GITHUB_WORKFLOW_REF"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: github.event_name == 'push'
+        with:
+          name: xgc-stt-client-${{ matrix.distribution }}-${{ matrix.architecture }}
+          path: |
+            debs/*.deb
+            .ci/build-manifests/*.json
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: true

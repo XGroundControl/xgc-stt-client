@@ -1,0 +1,17 @@
+name: CI bootstrap gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    uses: XGC-Team/xgc-images/.github/workflows/reusable-check-ci-bootstrap.yml@73c056d9eb3e89238d16d8baee26fd70a5ba8b6d
