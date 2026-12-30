@@ -228,7 +228,7 @@ class AudioCapture:
                             self.on_failed(str(exc))
                     return
 
-        self._reader_thread = threading.Thread(target=loop, name="xgc2-stt-mic", daemon=True)
+        self._reader_thread = threading.Thread(target=loop, name="xgc-stt-mic", daemon=True)
         self._reader_thread.start()
 
     def _stop_reader(self) -> None:

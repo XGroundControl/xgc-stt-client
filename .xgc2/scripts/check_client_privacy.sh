@@ -70,7 +70,9 @@ case "${mode}" in
         scan_text "$rel" || exit $?
       done
     fi
-    python3 - "${repo_root}/src/xgc2_stt/desktop_support.py" <<'PY'
+    package_root="${repo_root}"
+    if [[ -f "${repo_root}/.xgc2/release.yml" ]]; then package_root+="/client"; fi
+    python3 - "${package_root}/src/xgc_stt/desktop_support.py" <<'PY'
 import ast
 import sys
 

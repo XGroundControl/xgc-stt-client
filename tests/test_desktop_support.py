@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import stat
 import sys
 from pathlib import Path
 
 import pytest
 
-from xgc2_stt.desktop_support import (
+from xgc_stt import client_config
+from xgc_stt.desktop_support import (
     DesktopSettings,
     load_desktop_settings,
     parse_hotkey,
@@ -67,6 +70,7 @@ def test_pre_schema_desktop_settings_are_rejected_without_migration(tmp_path: Pa
     target = tmp_path / "client.json"
     target.write_text('{"hotkey":"<ctrl>+<alt>+space"}', encoding="utf-8")
 
+    target.chmod(0o600)
     assert load_desktop_settings(target) == DesktopSettings()
 
 
@@ -78,12 +82,13 @@ def test_explicit_schema_hotkey_is_not_rewritten(tmp_path: Path, hotkey: str) ->
         encoding="utf-8",
     )
 
+    target.chmod(0o600)
     assert load_desktop_settings(target).hotkey == hotkey
 
 
 def test_autostart_is_written_and_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    from xgc2_stt.desktop_support import autostart_path, set_autostart
+    from xgc_stt.desktop_support import autostart_path, set_autostart
 
     target = set_autostart(True, ["xgc-stt-client"])
     assert target == autostart_path()
@@ -98,14 +103,14 @@ def test_autostart_is_written_and_removed(tmp_path: Path, monkeypatch: pytest.Mo
 def test_source_autostart_fallback_uses_headless_safe_entrypoint(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from xgc2_stt.desktop_support import packaged_client_command
+    from xgc_stt.desktop_support import packaged_client_command
 
-    monkeypatch.setattr("xgc2_stt.desktop_support.shutil.which", lambda _name: None)
-    assert packaged_client_command() == [sys.executable, "-m", "xgc2_stt.desktop_cli"]
+    monkeypatch.setattr("xgc_stt.desktop_support.shutil.which", lambda _name: None)
+    assert packaged_client_command() == [sys.executable, "-m", "xgc_stt.desktop_cli"]
 
 
 def test_cli_version_and_toggle_flags() -> None:
-    from xgc2_stt.desktop_support import format_desktop_version, parse_desktop_cli
+    from xgc_stt.desktop_support import format_desktop_version, parse_desktop_cli
 
     args = parse_desktop_cli(["--version"])
     assert args.version is True
@@ -117,7 +122,7 @@ def test_cli_version_and_toggle_flags() -> None:
 
 
 def test_cli_help_exits_zero() -> None:
-    from xgc2_stt.desktop_support import parse_desktop_cli
+    from xgc_stt.desktop_support import parse_desktop_cli
 
     with pytest.raises(SystemExit) as caught:
         parse_desktop_cli(["--help"])
@@ -131,7 +136,7 @@ def test_parse_hotkey_accepts_function_and_chord_specs() -> None:
 
 
 def test_session_type_prefers_xdg(monkeypatch: pytest.MonkeyPatch) -> None:
-    from xgc2_stt.desktop_support import desktop_session_type, is_wayland_session
+    from xgc_stt.desktop_support import desktop_session_type, is_wayland_session
 
     monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
     assert desktop_session_type() == "wayland"
@@ -139,7 +144,7 @@ def test_session_type_prefers_xdg(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_insert_uses_xdotool_on_x11() -> None:
-    from xgc2_stt.desktop_support import insert_finalized_text
+    from xgc_stt.desktop_support import insert_finalized_text
 
     calls: list[list[str]] = []
 
@@ -170,7 +175,7 @@ def test_insert_uses_xdotool_on_x11() -> None:
 
 
 def test_insert_wayland_falls_back_to_clipboard() -> None:
-    from xgc2_stt.desktop_support import insert_finalized_text
+    from xgc_stt.desktop_support import insert_finalized_text
 
     def which(name: str) -> str | None:
         return "/usr/bin/wl-copy" if name == "wl-copy" else None
@@ -195,7 +200,7 @@ def test_insert_wayland_falls_back_to_clipboard() -> None:
 
 
 def test_insert_wayland_prefers_wtype() -> None:
-    from xgc2_stt.desktop_support import insert_finalized_text
+    from xgc_stt.desktop_support import insert_finalized_text
 
     calls: list[list[str]] = []
 
@@ -226,7 +231,7 @@ def test_insert_wayland_prefers_wtype() -> None:
 def test_ipc_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import threading
 
-    from xgc2_stt.desktop_support import DesktopIpcListener, send_running_instance
+    from xgc_stt.desktop_support import DesktopIpcListener, send_running_instance
 
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     received: list[str] = []
@@ -246,3 +251,127 @@ def test_ipc_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     finally:
         listener.stop()
     assert send_running_instance("toggle") is False
+
+
+def _settings_file(root: Path, folder: str) -> Path:
+    target = root / folder / "client.json"
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target.write_text(json.dumps({"schema_version": 1, "hotkey": "<f10>", "api_key": "fixture-only"}))
+    target.chmod(0o600)
+    return target
+
+
+def test_private_settings_are_moved_once_by_inode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    previous = _settings_file(tmp_path, "xgc2-stt")
+    info = previous.stat()
+    moved = tmp_path / "xgc-stt/client.json"
+    assert load_desktop_settings().hotkey == "<f10>"
+    assert not previous.exists()
+    assert os.path.samestat(info, moved.stat())
+    assert load_desktop_settings().api_key == "fixture-only"
+    assert save_desktop_settings(DesktopSettings(hotkey="<f8>")) == moved
+    assert load_desktop_settings().hotkey == "<f8>"
+    assert stat.S_IMODE(moved.stat().st_mode) == 0o600
+
+
+def test_new_settings_use_only_the_live_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert load_desktop_settings() == DesktopSettings()
+    target = save_desktop_settings(DesktopSettings())
+    assert target == tmp_path / "xgc-stt/client.json"
+    assert stat.S_IMODE(target.parent.stat().st_mode) == 0o700
+    assert not (tmp_path / "xgc2-stt").exists()
+
+
+@pytest.mark.parametrize("failure", [
+    "conflict", "readable", "folder-mode", "folder-link", "file-link", "hardlink", "fifo",
+    "current-link", "wrong-user", "locked", "root-link", "unsafe-root", "cross-device", "concurrent",
+])
+def test_settings_migration_fails_without_reading_or_replacing(
+    failure: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "data"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(root))
+    old = _settings_file(root, "xgc2-stt")
+    live = root / "xgc-stt/client.json"
+    live.parent.mkdir(mode=0o700)
+    held = None
+    if failure == "conflict":
+        _settings_file(root, "xgc-stt")
+    elif failure == "readable":
+        old.chmod(0o640)
+    elif failure == "folder-mode":
+        old.parent.chmod(0o750)
+    elif failure == "folder-link":
+        old.parent.rename(root / "other")
+        old.parent.symlink_to(root / "other", target_is_directory=True)
+    elif failure == "file-link":
+        old.rename(root / "example")
+        old.symlink_to(root / "example")
+    elif failure == "hardlink":
+        os.link(old, root / "another")
+    elif failure == "fifo":
+        old.unlink()
+        os.mkfifo(old, 0o600)
+    elif failure == "current-link":
+        live.symlink_to(old)
+    elif failure == "wrong-user":
+        owner = os.getuid() + 1
+        monkeypatch.setattr(os, "getuid", lambda: owner)
+        monkeypatch.setattr(os, "geteuid", lambda: owner)
+    elif failure == "locked":
+        held = os.open(live.parent, os.O_DIRECTORY | os.O_RDONLY)
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    elif failure == "root-link":
+        (tmp_path / "link").symlink_to(root, target_is_directory=True)
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "link"))
+    elif failure == "unsafe-root":
+        root.chmod(0o770)
+    elif failure == "cross-device":
+        original = client_config._move_once
+
+        def cross(src: int, name: str, dst: int, target: str) -> None:
+            real = os.fstat
+            with monkeypatch.context() as patch:
+                patch.setattr(os, "fstat", lambda fd: type("Stat", (), {"st_dev": -1}) if fd == src else real(fd))
+                original(src, name, dst, target)
+        monkeypatch.setattr(client_config, "_move_once", cross)
+    elif failure == "concurrent":
+        original = client_config._move_once
+
+        def another(src: int, name: str, dst: int, target: str) -> None:
+            if not live.exists():
+                live.write_bytes(b"independent")
+                live.chmod(0o600)
+            original(src, name, dst, target)
+        monkeypatch.setattr(client_config, "_move_once", another)
+
+    opened = os.open
+    reads = []
+
+    def recording_open(path, flags, *args, **kwargs):
+        if str(path) == "client.json":
+            reads.append(flags)
+        return opened(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", recording_open)
+    old_stat = old.lstat()
+    live_stat = live.lstat() if live.exists() else None
+    try:
+        for action in (load_desktop_settings, lambda: save_desktop_settings(DesktopSettings())):
+            with pytest.raises(client_config.SettingsAccessError) as error:
+                action()
+            assert "fixture-only" not in str(error.value)
+        assert reads == []
+        assert os.path.samestat(old.lstat(), old_stat)
+        if live_stat is not None:
+            assert os.path.samestat(live.lstat(), live_stat)
+        elif failure == "concurrent":
+            assert live.read_bytes() == b"independent"
+        else:
+            assert not live.exists()
+    finally:
+        if held is not None:
+            os.close(held)

@@ -37,6 +37,7 @@ def test_privacy_gate_scans_deb_control_metadata(tmp_path: Path) -> None:
     package_root = tmp_path / "package"
     control_root = package_root / "DEBIAN"
     control_root.mkdir(parents=True)
+    control_root.chmod(0o755)
     probe_url = f"http://{PROBE_HOST}:8080"
     (control_root / "control").write_text(
         "\n".join(
@@ -105,9 +106,10 @@ def test_privacy_gate_scans_hidden_files_in_git_free_exports(tmp_path: Path) -> 
     exported.parent.mkdir(parents=True)
     exported.write_bytes(SCRIPT.read_bytes())
     (tmp_path / ".xgc2/product.yml").write_text("id: sample\n")
-    desktop = tmp_path / "src/xgc2_stt/desktop_support.py"
+    desktop = tmp_path / "src/xgc_stt/desktop_support.py"
     desktop.parent.mkdir(parents=True)
-    desktop.write_bytes((ROOT / "src/xgc2_stt/desktop_support.py").read_bytes())
+    client = ROOT / "client" if (ROOT / "client/src").is_dir() else ROOT
+    desktop.write_bytes((client / "src/xgc_stt/desktop_support.py").read_bytes())
     command = ["bash", str(exported), "exported-source"]
 
     subprocess.run(command, check=True, cwd=tmp_path, capture_output=True)

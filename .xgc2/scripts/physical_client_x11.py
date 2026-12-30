@@ -50,7 +50,7 @@ class SessionState:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Validate a packaged XGC2 STT client on a physical X11 workstation.")
+    parser = argparse.ArgumentParser(description="Validate a packaged XGC STT client on a physical X11 workstation.")
     parser.add_argument("binary", metavar="BINARY", type=Path)
     return parser.parse_args()
 
@@ -108,7 +108,7 @@ def require_machine(binary: Path) -> tuple[Path, str]:
 
 
 def write_config(config_home: Path, port: int) -> None:
-    target = config_home / "xgc2-stt" / "client.json"
+    target = config_home / "xgc-stt" / "client.json"
     target.parent.mkdir(mode=0o700, parents=True)
     target.write_text(
         json.dumps(
@@ -207,7 +207,7 @@ async def run_gate(binary: Path, xdotool: str) -> SessionState:
         if not server.sockets:
             raise GateFailure("local WebSocket server did not expose a listener")
         port = int(server.sockets[0].getsockname()[1])
-        with tempfile.TemporaryDirectory(prefix="xgc2-stt-physical-gate-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="xgc-stt-physical-gate-") as temporary:
             config_home = Path(temporary)
             write_config(config_home, port)
             environment = os.environ.copy()

@@ -26,14 +26,14 @@ name: STT Desktop Client
 ownership:
   paths:
   - /usr/bin/xgc-stt-client
-  - /usr/lib/python3/dist-packages/xgc2_stt
+  - /usr/lib/python3/dist-packages/xgc_stt
   - /usr/share/applications/xgc-stt-client.desktop
-  - /usr/share/metainfo/io.xgc2.stt-client.metainfo.xml
+  - /usr/share/metainfo/com.xgroundcontrol.stt-client.metainfo.xml
 release:
   apt_versions:
-    focal: 0.2.1-7~focal
-    jammy: 0.2.1-7~jammy
-    noble: 0.2.1-7~noble
+    focal: 0.2.1-8~focal
+    jammy: 0.2.1-8~jammy
+    noble: 0.2.1-8~noble
   ci_workflow: client-deb-ci.yml
   ref: main
   repository: XGroundControl/xgc-stt-client
@@ -48,4 +48,4 @@ usage:
   smoke_test: |
     dpkg-query -W xgc-stt-client
     xgc-stt-client --version
-version: 0.2.1-7
+version: 0.2.1-8

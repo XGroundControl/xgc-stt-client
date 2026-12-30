@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=XGC2 STT Client
+Name=XGC STT Client
 Comment=Tray client for a self-hosted streaming STT API
 Exec=xgc-stt-client
 Icon=audio-input-microphone

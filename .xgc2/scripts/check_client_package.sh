@@ -11,12 +11,13 @@ client=.
 if [[ ! -f "$product" && -f .xgc2/release.yml ]]; then
   product=.xgc2/release.yml
   workflow_dir=.xgc2/release/workflows
-  client=.xgc2/release/client
+  client=client
+  cmp LICENSE client/LICENSE
 fi
 required=(
   "$product"
   .xgc2/desktop/xgc-stt-client.desktop
-  .xgc2/desktop/io.xgc2.stt-client.metainfo.xml
+  .xgc2/desktop/com.xgroundcontrol.stt-client.metainfo.xml
   .xgc2/scripts/build_client_deb.sh
   .xgc2/scripts/build_client_deb_in_docker.sh
   .xgc2/scripts/check_client_package.sh
@@ -24,10 +25,12 @@ required=(
   .xgc2/scripts/physical_client_x11.py
   .xgc2/scripts/smoke_client_deb.sh
   .xgc2/scripts/xgc2_artifact_manifest.py
-  src/xgc2_stt/desktop.py
-  src/xgc2_stt/desktop_audio.py
-  src/xgc2_stt/desktop_cli.py
-  src/xgc2_stt/desktop_support.py
+  "$client/src/xgc_stt/desktop.py"
+  "$client/src/xgc_stt/client_config.py"
+  "$client/THIRD_PARTY_NOTICES.md"
+  "$client/src/xgc_stt/desktop_audio.py"
+  "$client/src/xgc_stt/desktop_cli.py"
+  "$client/src/xgc_stt/desktop_support.py"
   tests/test_artifact_manifest.py
   "$workflow_dir"/client-deb.yml
   "$workflow_dir"/client-deb-ci.yml
@@ -72,20 +75,20 @@ for distro in focal jammy noble; do
   }
 done
 grep -Fq 'Exec=xgc-stt-client' .xgc2/desktop/xgc-stt-client.desktop
-grep -Fq '<binary>xgc-stt-client</binary>' .xgc2/desktop/io.xgc2.stt-client.metainfo.xml
-grep -Fq 'xgc-stt-client = "xgc2_stt.desktop_cli:main"' "$client/pyproject.toml"
-grep -Fq "CLIENT_VERSION = \"${product_version%-*}\"" src/xgc2_stt/desktop_support.py
+grep -Fq '<binary>xgc-stt-client</binary>' .xgc2/desktop/com.xgroundcontrol.stt-client.metainfo.xml
+grep -Fq 'xgc-stt-client = "xgc_stt.desktop_cli:main"' "$client/pyproject.toml"
+grep -Fq "CLIENT_VERSION = \"${product_version%-*}\"" "$client/src/xgc_stt/desktop_support.py"
 grep -Fq 'sudo apt install xgc-stt-client' "$client/README.md"
 if grep -Eq 'apt install [.]?/|There is no APT repository|not through an APT repository' \
   "$client/README.md" "$product"; then
-  echo "Desktop installation documentation bypasses the official XGC2 APT repository." >&2
+  echo "Desktop installation documentation bypasses the official XGC APT repository." >&2
   exit 1
 fi
 grep -Fq 'BUILD_FIELDS' .xgc2/scripts/xgc2_artifact_manifest.py
 grep -Fq 'set(manifest) != BUILD_FIELDS' .xgc2/scripts/xgc2_artifact_manifest.py
-grep -Fq 'gi.require_version("Gtk", "3.0")' src/xgc2_stt/desktop.py
-grep -Fq 'AyatanaAppIndicator3' src/xgc2_stt/desktop.py
-if grep -Eq 'PySide6|pynput|PyInstaller|QT_QPA_PLATFORM' src/xgc2_stt/desktop.py src/xgc2_stt/desktop_cli.py src/xgc2_stt/desktop_support.py; then
+grep -Fq 'gi.require_version("Gtk", "3.0")' "$client/src/xgc_stt/desktop.py"
+grep -Fq 'AyatanaAppIndicator3' "$client/src/xgc_stt/desktop.py"
+if grep -Eq 'PySide6|pynput|PyInstaller|QT_QPA_PLATFORM' "$client/src/xgc_stt/desktop.py" "$client/src/xgc_stt/desktop_cli.py" "$client/src/xgc_stt/desktop_support.py"; then
   echo "Desktop client still imports a bundled Qt/PyInstaller stack." >&2
   exit 1
 fi

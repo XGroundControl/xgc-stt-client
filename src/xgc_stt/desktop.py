@@ -12,6 +12,7 @@ from typing import Any
 import gi
 from Xlib import XK, X, display, error
 
+from .client_config import SettingsAccessError
 from .desktop_audio import AudioCapture
 from .desktop_support import (
     CLIENT_BINARY,
@@ -57,7 +58,7 @@ def _notify(title: str, message: str, icon: str = "dialog-information") -> None:
         from gi.repository import Notify
 
         if not Notify.is_initted():
-            Notify.init("XGC2 STT")
+            Notify.init("XGC STT")
         Notify.Notification.new(title, message, icon).show()
     except Exception:
         return
@@ -126,7 +127,7 @@ class ExclusiveX11HotKey:
         self._stop.clear()
         self._ready.clear()
         self._startup_error = None
-        self._thread = threading.Thread(target=self._run, name="xgc2-stt-hotkey", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="xgc-stt-hotkey", daemon=True)
         self._thread.start()
         if not self._ready.wait(timeout=3):
             self.stop()
@@ -261,7 +262,7 @@ class StreamingWorker:
         self.on_failed = on_failed
         self.on_completed = on_completed
         self._outgoing: queue.Queue[Any] = queue.Queue()
-        self._thread = threading.Thread(target=self._run, name="xgc2-stt-stream", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="xgc-stt-stream", daemon=True)
 
     def start(self) -> None:
         self._thread.start()
@@ -434,7 +435,7 @@ def _apply_css(widget: Gtk.Widget, css: str) -> None:
 
 class SettingsDialog(Gtk.Dialog):
     def __init__(self, settings: DesktopSettings, parent: Gtk.Window | None = None):
-        Gtk.Dialog.__init__(self, title="XGC2 STT · 设置", transient_for=parent, modal=True)
+        Gtk.Dialog.__init__(self, title="XGC STT · 设置", transient_for=parent, modal=True)
         self.set_default_size(560, 520)
         self.add_button("取消", Gtk.ResponseType.CANCEL)
         save = self.add_button("保存设置", Gtk.ResponseType.OK)
@@ -654,7 +655,6 @@ class ClientController:
         self._hotkey_binding: tuple[str, frozenset[str]] | None = None
         self._shutting_down = False
         self._ipc = DesktopIpcListener(lambda command: _ui(self._handle_ipc, command))
-        self._ipc.start()
         self._start_hotkey()
 
         AppIndicator3 = _load_appindicator()
@@ -679,6 +679,7 @@ class ClientController:
         self.indicator.set_menu(self.menu)
         self.overlay.hide()
         self._sync_tray()
+        self._ipc.start()
         if open_settings or not self.settings.endpoint:
             GLib.idle_add(lambda: (self.open_settings(), False)[1])
         elif start_capture:
@@ -690,14 +691,14 @@ class ClientController:
         elif command == "settings":
             self.open_settings()
         elif command == "activate":
-            _notify("XGC2 STT", "客户端已在状态栏运行")
+            _notify("XGC STT", "客户端已在状态栏运行")
 
     def _sync_tray(self) -> None:
         label, tooltip, enabled = {
-            "idle": ("开始录音", "XGC2 STT · 待机", True),
-            "connecting": ("停止录音", "XGC2 STT · 连接中", True),
-            "recording": ("停止录音", "XGC2 STT · 录音中", True),
-            "finalizing": ("正在收尾", "XGC2 STT · 收尾", False),
+            "idle": ("开始录音", "XGC STT · 待机", True),
+            "connecting": ("停止录音", "XGC STT · 连接中", True),
+            "recording": ("停止录音", "XGC STT · 录音中", True),
+            "finalizing": ("正在收尾", "XGC STT · 收尾", False),
         }[self.state]
         self.capture_item.set_label(label)
         self.capture_item.set_sensitive(enabled)
@@ -718,7 +719,7 @@ class ClientController:
             self._hotkey_binding = None
             message = str(exc)
             if is_wayland_session():
-                GLib.idle_add(lambda: (_notify("XGC2 STT", message), False)[1])
+                GLib.idle_add(lambda: (_notify("XGC STT", message), False)[1])
                 return
             GLib.idle_add(lambda: (self._show_error(message), False)[1])
 
@@ -883,8 +884,8 @@ class ClientController:
 
     def _show_error(self, message: str) -> None:
         self.overlay.set_state("错误", "#df8589")
-        self.indicator.set_title("XGC2 STT · 错误")
-        _notify("XGC2 STT", message, "dialog-error")
+        self.indicator.set_title("XGC STT · 错误")
+        _notify("XGC STT", message, "dialog-error")
         GLib.timeout_add(2500, self._restore_idle_status)
 
     def _restore_idle_status(self) -> bool:
@@ -915,21 +916,29 @@ class SttApplication(Gtk.Application):
     def __init__(self, *, start_capture: bool = False, open_settings: bool = False):
         Gtk.Application.__init__(
             self,
-            application_id="io.xgc2.stt-client",
+            application_id="com.xgroundcontrol.stt-client",
             flags=Gio.ApplicationFlags.FLAGS_NONE,
         )
         self._start_capture = start_capture
         self._open_settings = open_settings
         self.controller: ClientController | None = None
+        self.configuration_failed = False
 
     def do_activate(self) -> None:  # noqa: N802
         if self.controller is None:
+            try:
+                self.controller = ClientController(
+                    self,
+                    start_capture=self._start_capture,
+                    open_settings=self._open_settings,
+                )
+            except SettingsAccessError as exc:
+                self.configuration_failed = True
+                print(str(exc), file=sys.stderr)
+                _notify("XGC STT", str(exc), "dialog-error")
+                self.quit()
+                return
             self.hold()
-            self.controller = ClientController(
-                self,
-                start_capture=self._start_capture,
-                open_settings=self._open_settings,
-            )
 
 
 def run_desktop(*, start_capture: bool = False, open_settings: bool = False) -> int:
@@ -941,4 +950,5 @@ def run_desktop(*, start_capture: bool = False, open_settings: bool = False) -> 
             application.controller.shutdown()
 
     application.connect("shutdown", _shutdown)
-    return application.run([sys.argv[0]])
+    result = application.run([sys.argv[0]])
+    return 2 if application.configuration_failed else result

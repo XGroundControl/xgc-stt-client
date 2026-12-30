@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-import xgc2_stt.desktop_audio as desktop_audio
+import xgc_stt.desktop_audio as desktop_audio
 
 
 class FakeAudioBackend:

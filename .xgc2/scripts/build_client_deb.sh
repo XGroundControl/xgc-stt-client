@@ -59,7 +59,7 @@ source_date_epoch="${SOURCE_DATE_EPOCH:-$(git -C "${repo_root}" show -s --format
 export SOURCE_DATE_EPOCH="${source_date_epoch}"
 
 pkg_root="${work_dir}/package"
-python_pkg="${pkg_root}/usr/lib/python3/dist-packages/xgc2_stt"
+python_pkg="${pkg_root}/usr/lib/python3/dist-packages/xgc_stt"
 install -d \
   "${pkg_root}/DEBIAN" \
   "${pkg_root}/usr/bin" \
@@ -68,17 +68,18 @@ install -d \
   "${pkg_root}/usr/share/metainfo" \
   "${pkg_root}/usr/share/doc/${package_name}"
 
-install -m 0644 "${repo_root}/src/xgc2_stt/__init__.py" "${python_pkg}/__init__.py"
-install -m 0644 "${repo_root}/src/xgc2_stt/desktop.py" "${python_pkg}/desktop.py"
-install -m 0644 "${repo_root}/src/xgc2_stt/desktop_audio.py" "${python_pkg}/desktop_audio.py"
-install -m 0644 "${repo_root}/src/xgc2_stt/desktop_cli.py" "${python_pkg}/desktop_cli.py"
-install -m 0644 "${repo_root}/src/xgc2_stt/desktop_support.py" "${python_pkg}/desktop_support.py"
+install -m 0644 "${repo_root}/src/xgc_stt/__init__.py" "${python_pkg}/__init__.py"
+install -m 0644 "${repo_root}/src/xgc_stt/client_config.py" "${python_pkg}/client_config.py"
+install -m 0644 "${repo_root}/src/xgc_stt/desktop.py" "${python_pkg}/desktop.py"
+install -m 0644 "${repo_root}/src/xgc_stt/desktop_audio.py" "${python_pkg}/desktop_audio.py"
+install -m 0644 "${repo_root}/src/xgc_stt/desktop_cli.py" "${python_pkg}/desktop_cli.py"
+install -m 0644 "${repo_root}/src/xgc_stt/desktop_support.py" "${python_pkg}/desktop_support.py"
 
 cat >"${pkg_root}/usr/bin/${package_name}" <<'EOF'
 #!/usr/bin/python3
 import sys
 
-from xgc2_stt.desktop_cli import main
+from xgc_stt.desktop_cli import main
 
 if __name__ == "__main__":
     sys.exit(main())
@@ -87,9 +88,31 @@ chmod 0755 "${pkg_root}/usr/bin/${package_name}"
 
 install -m 0644 "${repo_root}/.xgc2/desktop/xgc-stt-client.desktop" \
   "${pkg_root}/usr/share/applications/xgc-stt-client.desktop"
-install -m 0644 "${repo_root}/.xgc2/desktop/io.xgc2.stt-client.metainfo.xml" \
-  "${pkg_root}/usr/share/metainfo/io.xgc2.stt-client.metainfo.xml"
-install -m 0644 "${repo_root}/LICENSE" "${pkg_root}/usr/share/doc/${package_name}/copyright"
+install -m 0644 "${repo_root}/.xgc2/desktop/com.xgroundcontrol.stt-client.metainfo.xml" \
+  "${pkg_root}/usr/share/metainfo/com.xgroundcontrol.stt-client.metainfo.xml"
+docs="${pkg_root}/usr/share/doc/${package_name}"
+terms=LicenseRef-XGC-NonCommercial-1.0.txt
+install -d -m 0755 "$docs/LICENSES"
+python3 - "$repo_root/THIRD_PARTY_NOTICES.md" "$docs/LICENSES/$terms" <<'PYTHON'
+import hashlib
+import sys
+from pathlib import Path
+
+_, license_text = Path(sys.argv[1]).read_bytes().split(b"\n## Settings module terms\n\n")
+if hashlib.sha256(license_text).hexdigest() != "8ef0acc5959c711a21a16006d3d2d4a5bd6a99ef738a511087cbb67c9fef90e2":
+    raise SystemExit("Unexpected settings module license")
+target = Path(sys.argv[2])
+target.write_bytes(license_text)
+target.chmod(0o644)
+PYTHON
+{
+  printf 'Files: usr/lib/python3/dist-packages/xgc_stt/client_config.py\n'
+  printf 'License: LicenseRef-XGC-NonCommercial-1.0\n\n'
+  cat "$docs/LICENSES/$terms"
+  printf '\nAll other client files are covered by the following MIT license.\n\n'
+  cat "${repo_root}/LICENSE"
+} > "$docs/copyright"
+chmod 0644 "$docs/copyright"
 install -m 0644 "${repo_root}/README.md" "${pkg_root}/usr/share/doc/${package_name}/README.md"
 install -m 0644 "${repo_root}/THIRD_PARTY_NOTICES.md" \
   "${pkg_root}/usr/share/doc/${package_name}/THIRD_PARTY_NOTICES.md"

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shlex
 import shutil
@@ -16,6 +15,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+from .client_config import load_document, save_document
 
 DEFAULT_HOTKEY = "<f9>"
 CLIENT_BINARY = "xgc-stt-client"
@@ -74,38 +75,16 @@ class InsertionOutcome:
     detail: str = ""
 
 
-def default_config_path() -> Path:
-    root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return root / "xgc2-stt" / "client.json"
-
-
 def load_desktop_settings(path: Path | None = None) -> DesktopSettings:
-    target = path or default_config_path()
-    try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return DesktopSettings()
+    raw = load_document(path)
     if not isinstance(raw, dict) or raw.get("schema_version") != 1:
         return DesktopSettings()
     allowed = {field.name for field in fields(DesktopSettings)}
-    values = {key: value for key, value in raw.items() if key in allowed}
-    try:
-        return DesktopSettings(**values)
-    except TypeError:
-        return DesktopSettings()
+    return DesktopSettings(**{key: value for key, value in raw.items() if key in allowed})
 
 
 def save_desktop_settings(settings: DesktopSettings, path: Path | None = None) -> Path:
-    target = path or default_config_path()
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(target.parent, 0o700)
-    with NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as temporary:
-        json.dump(asdict(settings), temporary, ensure_ascii=False, indent=2)
-        temporary.write("\n")
-        temporary_path = Path(temporary.name)
-    os.chmod(temporary_path, 0o600)
-    temporary_path.replace(target)
-    return target
+    return save_document(asdict(settings), path)
 
 
 def streaming_url(settings: DesktopSettings) -> str:
@@ -208,7 +187,7 @@ def packaged_client_command() -> list[str]:
     binary = shutil.which(CLIENT_BINARY)
     if binary:
         return [binary]
-    return [sys.executable, "-m", "xgc2_stt.desktop_cli"]
+    return [sys.executable, "-m", "xgc_stt.desktop_cli"]
 
 
 def autostart_path() -> Path:
@@ -223,7 +202,7 @@ def autostart_file(command: list[str] | None = None) -> str:
         [
             "[Desktop Entry]",
             "Type=Application",
-            "Name=XGC2 STT Client",
+            "Name=XGC STT Client",
             "Comment=Tray client for a self-hosted streaming STT API",
             f"Exec={exec_line}",
             "Terminal=false",
@@ -252,7 +231,7 @@ def parse_desktop_cli(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog=CLIENT_BINARY,
         description=(
-            "XGC2 STT desktop client. Running the command starts a system-tray "
+            "XGC STT desktop client. Running the command starts a system-tray "
             "session. Supply your own STT service URL and API key in Settings."
         ),
         epilog=(
@@ -320,7 +299,7 @@ class DesktopIpcListener:
 
     def start(self) -> None:
         if send_running_instance("ping"):
-            raise RuntimeError("XGC2 STT client is already running")
+            raise RuntimeError("XGC STT client is already running")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with suppress(OSError):
             if self.path.exists():
@@ -332,7 +311,7 @@ class DesktopIpcListener:
         sock.settimeout(0.3)
         self._sock = sock
         self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="xgc2-stt-ipc", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="xgc-stt-ipc", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:

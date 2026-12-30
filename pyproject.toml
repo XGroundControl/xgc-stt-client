@@ -1,13 +1,21 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/xgc_stt"]
+
 [project]
 name = "xgc-stt-client"
 version = "0.2.1"
 description = "Linux speech-to-text tray client"
 readme = "README.md"
 requires-python = ">=3.8,<3.13"
-license = { text = "MIT" }
+license = "MIT AND LicenseRef-XGC-NonCommercial-1.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 [project.scripts]
-xgc-stt-client = "xgc2_stt.desktop_cli:main"
+xgc-stt-client = "xgc_stt.desktop_cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -21,4 +29,4 @@ line-length = 120
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/xgc2_stt/desktop.py" = ["E402"]
+"src/xgc_stt/desktop.py" = ["E402"]
